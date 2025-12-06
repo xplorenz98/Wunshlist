@@ -4,3 +4,205 @@ git commit -m "initial commit"
 git branch -M main
 git remote add origin https://github.com/DEIN_NAME/family-wishlist.git
 git push -u origin main
+/*
+  Family Wishlist App – Full React Frontend (single-file prototype)
+  -----------------------------------------------------------------
+  Diese Datei ist ein vollständiger Frontend-Prototyp.
+  Features:
+  - Benutzer-Login (sehr einfache Fake-Auth, nur Name eingeben)
+  - Öffentliche Wunschlisten aller Nutzer sichtbar
+  - Jeder Nutzer kann Wünsche eintragen
+  - Jeder Nutzer kann Wünsche anderer "reservieren" (plan to gift)
+  - Eigene geplante Geschenke sind nur für den Nutzer sichtbar
+  - LocalStorage als Pseudo-Datenbank
+  - Tailwind-UI, modern und einfach
+
+  Hinweise:
+  - Dies ist ein reines Frontend. Ohne Backend sieht jede Person nur "ihren" Browser.
+  - Ich kann dir optional ein Node.js / Firebase / Supabase Backend hinzufügen,
+    damit echte Accounts + gemeinsame Daten funktionieren.
+*/
+
+import React, { useEffect, useState } from "react";
+
+// --- Storage Keys ---
+const STORAGE_USERS = "family_wishlist_users_v1";
+const STORAGE_WISHES = "family_wishlist_wishes_v1";
+const STORAGE_GIFTS = "family_wishlist_gifts_v1";
+
+export default function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [users, setUsers] = useState([]);
+  const [wishes, setWishes] = useState([]);
+  const [gifts, setGifts] = useState([]); // { fromUser, toUser, wishId }
+  const [newWish, setNewWish] = useState("");
+  const [loginName, setLoginName] = useState("");
+
+  // --- Load initial data ---
+  useEffect(() => {
+    const u = localStorage.getItem(STORAGE_USERS);
+    const w = localStorage.getItem(STORAGE_WISHES);
+    const g = localStorage.getItem(STORAGE_GIFTS);
+    if (u) setUsers(JSON.parse(u));
+    if (w) setWishes(JSON.parse(w));
+    if (g) setGifts(JSON.parse(g));
+  }, []);
+
+  // --- Persist changes ---
+  useEffect(() => localStorage.setItem(STORAGE_USERS, JSON.stringify(users)), [users]);
+  useEffect(() => localStorage.setItem(STORAGE_WISHES, JSON.stringify(wishes)), [wishes]);
+  useEffect(() => localStorage.setItem(STORAGE_GIFTS, JSON.stringify(gifts)), [gifts]);
+
+  // --- Auth (very simple) ---
+  function login() {
+    if (!loginName.trim()) return;
+    if (!users.includes(loginName.trim())) {
+      setUsers([...users, loginName.trim()]);
+    }
+    setCurrentUser(loginName.trim());
+    setLoginName("");
+  }
+
+  function logout() {
+    setCurrentUser(null);
+  }
+
+  // --- Wishes ---
+  function addWish() {
+    if (!newWish.trim()) return;
+    const id = Math.random().toString(36).slice(2, 9);
+    setWishes([...wishes, { id, user: currentUser, text: newWish.trim(), created: new Date().toISOString() }]);
+    setNewWish("");
+  }
+
+  function reserveWish(wishId, owner) {
+    // prevent reserving own wish
+    if (owner === currentUser) return alert("Du kannst deinen eigenen Wunsch nicht reservieren.");
+    // prevent reserving twice
+    if (gifts.some((g) => g.wishId === wishId && g.fromUser === currentUser)) return;
+    setGifts([...gifts, { wishId, fromUser: currentUser, toUser: owner }]);
+  }
+
+  function cancelGift(wishId) {
+    setGifts(gifts.filter((g) => !(g.wishId === wishId && g.fromUser === currentUser)));
+  }
+
+  const wishesByUser = users.map((u) => ({
+    user: u,
+    wishes: wishes.filter((w) => w.user === u),
+  }));
+
+  const myPlannedGifts = gifts.filter((g) => g.fromUser === currentUser);
+
+  // --- UI ---
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+        <div className="bg-white p-6 rounded-xl shadow-md w-full max-w-sm">
+          <h1 className="text-xl font-semibold mb-4 text-center">Familien-Wunschlisten Login</h1>
+          <input
+            className="w-full p-2 border rounded mb-4"
+            placeholder="Dein Name..."
+            value={loginName}
+            onChange={(e) => setLoginName(e.target.value)}
+          />
+          <button onClick={login} className="w-full bg-blue-600 text-white py-2 rounded">Login</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-5xl mx-auto">
+        <header className="flex justify-between items-center mb-6">
+          <h1 className="text-2xl font-semibold">🎄 Familien-Wunschlisten</h1>
+          <div className="flex items-center gap-4">
+            <span className="text-gray-600">Eingeloggt als: {currentUser}</span>
+            <button onClick={logout} className="px-3 py-1 rounded border">Logout</button>
+          </div>
+        </header>
+
+        <div className="grid md:grid-cols-3 gap-6">
+          {/* Sidebar: add wish + planned gifts */}
+          <aside className="bg-white p-4 rounded shadow-sm md:col-span-1">
+            <h2 className="font-semibold mb-2">Einen Wunsch hinzufügen</h2>
+            <input
+              className="w-full p-2 border rounded mb-2"
+              placeholder="Was wünschst du dir?"
+              value={newWish}
+              onChange={(e) => setNewWish(e.target.value)}
+            />
+            <button onClick={addWish} className="w-full bg-green-600 text-white py-2 rounded">Hinzufügen</button>
+
+            <h2 className="font-semibold mt-6 mb-2">🎁 Meine geplanten Geschenke</h2>
+            {myPlannedGifts.length === 0 && (
+              <p className="text-sm text-gray-500">Noch keine reservierten Geschenke.</p>
+            )}
+            <ul className="space-y-2">
+              {myPlannedGifts.map((g) => {
+                const w = wishes.find((w) => w.id === g.wishId);
+                return (
+                  <li key={g.wishId} className="p-2 border rounded flex justify-between items-center">
+                    <div>
+                      <div className="font-medium">{w?.text}</div>
+                      <div className="text-xs text-gray-500">für {g.toUser}</div>
+                    </div>
+                    <button onClick={() => cancelGift(g.wishId)} className="text-red-600 text-sm">Löschen</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </aside>
+
+          {/* Main: All wishlists */}
+          <main className="bg-white p-4 rounded shadow-sm md:col-span-2">
+            <h2 className="font-semibold mb-4">Wunschlisten der Familie</h2>
+            <div className="space-y-6">
+              {wishesByUser.map(({ user, wishes }) => (
+                <section key={user} className="border-b pb-4">
+                  <h3 className="text-lg font-medium mb-2">{user}</h3>
+
+                  {wishes.length === 0 && <p className="text-gray-500 text-sm">Keine Wünsche eingetragen.</p>}
+
+                  <ul className="space-y-2">
+                    {wishes.map((w) => {
+                      const reservedBy = gifts.find((g) => g.wishId === w.id);
+                      return (
+                        <li key={w.id} className="p-3 border rounded flex justify-between items-center">
+                          <div>
+                            <div>{w.text}</div>
+                            {reservedBy && (
+                              <div className="text-xs text-gray-500 mt-1">Reserviert von {reservedBy.fromUser}</div>
+                            )}
+                          </div>
+
+                          {!reservedBy ? (
+                            <button
+                              onClick={() => reserveWish(w.id, user)}
+                              disabled={user === currentUser}
+                              className="px-2 py-1 bg-blue-600 text-white rounded text-sm disabled:bg-gray-300"
+                            >
+                              Reservieren
+                            </button>
+                          ) : reservedBy.fromUser === currentUser ? (
+                            <button
+                              onClick={() => cancelGift(w.id)}
+                              className="px-2 py-1 border rounded text-sm"
+                            >
+                              Stornieren
+                            </button>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}
